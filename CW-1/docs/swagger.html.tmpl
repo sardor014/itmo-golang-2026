@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Сервис заказов</title>
+  <style>{{.CSS}}</style>
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script>
+    {{.JS}}
+  </script>
+  <script>
+    const options = {
+      dom_id: "#swagger-ui",
+      validatorUrl: null
+    }
+
+    if (location.protocol === "file:") {
+      options.spec = {{.Spec}}
+      options.supportedSubmitMethods = []
+    } else {
+      options.url = "/docs/openapi.yaml"
+    }
+
+    SwaggerUIBundle(options)
+  </script>
+</body>
+</html>
