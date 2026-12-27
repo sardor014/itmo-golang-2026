@@ -21,11 +21,10 @@ type OrderService interface {
 
 type Handler struct {
 	service OrderService
-	logger  *slog.Logger
 }
 
-func NewRouter(service OrderService, logger *slog.Logger) http.Handler {
-	h := &Handler{service: service, logger: logger}
+func (g *Gateway) Router(service OrderService, logger *slog.Logger) http.Handler {
+	h := &Handler{service: service}
 	router := chi.NewRouter()
 	router.Use(middleware.RequestID)
 	router.Use(requestLoggingMiddleware(logger))
@@ -47,7 +46,18 @@ func NewRouter(service OrderService, logger *slog.Logger) http.Handler {
 	router.Get("/swagger/", http.RedirectHandler("/docs", http.StatusFound).ServeHTTP)
 
 	router.Get("/health", h.health)
+	router.Post("/api/v1/auth/login", g.Auth.login)
+	router.Get("/api/v1/products", g.products)
+	router.Get("/api/v1/products/{id}", g.product)
+	router.Route("/api/v1/cart", func(r chi.Router) {
+		r.Use(g.Auth.middleware)
+		r.Get("/", g.getCart)
+		r.Post("/items", g.add)
+		r.Delete("/items/{id}", g.remove)
+		r.Post("/checkout", g.checkout)
+	})
 	router.Route("/api/v1/orders", func(r chi.Router) {
+		r.Use(g.Auth.middleware)
 		r.Post("/", h.Create)
 		r.Get("/", h.List)
 		r.Get("/{id}", h.GetByID)

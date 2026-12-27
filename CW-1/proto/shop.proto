@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package shop.v1;
+option go_package = "example.com/order-service/internal/pb";
+
+service Orders {
+  rpc Create(CreateOrder) returns (Order);
+  rpc Get(OrderRequest) returns (Order);
+  rpc List(User) returns (OrderList);
+  rpc UpdateStatus(OrderRequest) returns (Order);
+  rpc History(OrderRequest) returns (Changes);
+}
+
+service Catalog {
+  rpc List(Empty) returns (Products);
+  rpc Get(ProductID) returns (Product);
+}
+
+service Cart {
+  rpc Get(User) returns (Basket);
+  rpc Add(CartItem) returns (Basket);
+  rpc Remove(CartItem) returns (Basket);
+  rpc Checkout(User) returns (Order);
+}
+
+message Empty {}
+message User { string owner = 1; }
+message ProductID { int64 id = 1; }
+
+message Product {
+  int64 id = 1;
+  string name = 2;
+  int64 price = 3;
+}
+message Products { repeated Product products = 1; }
+message CartItem {
+  string owner = 1;
+  int64 product_id = 2;
+  int64 quantity = 3;
+}
+message Basket { repeated CartItem items = 1; }
+
+message Item {
+  string name = 1;
+  int64 quantity = 2;
+  int64 price = 3;
+}
+message CreateOrder {
+  string owner = 1;
+  repeated Item items = 2;
+  int64 checkout_id = 3;
+}
+message OrderRequest {
+  string owner = 1;
+  int64 id = 2;
+  string status = 3;
+}
+message Order {
+  int64 id = 1;
+  repeated Item items = 2;
+  int64 total_price = 3;
+  string status = 4;
+  int64 created_at_us = 5;
+}
+message OrderList { repeated Order orders = 1; }
+message Change {
+  string status = 1;
+  int64 changed_at_us = 2;
+}
+message Changes { repeated Change history = 1; }

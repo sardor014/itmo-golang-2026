@@ -27,6 +27,7 @@ type StatusChange struct {
 }
 
 type Order struct {
+	CheckoutID int64          `json:"-"`
 	ID         int64          `json:"id"`
 	Items      []Item         `json:"items"`
 	TotalPrice int64          `json:"total_price"`
@@ -36,7 +37,8 @@ type Order struct {
 }
 
 type CreateOrderInput struct {
-	Items []Item `json:"items"`
+	CheckoutID int64  `json:"-"`
+	Items      []Item `json:"items"`
 }
 
 type UpdateStatusInput struct {

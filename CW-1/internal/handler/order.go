@@ -125,7 +125,6 @@ func (h *Handler) writeServiceError(w http.ResponseWriter, err error) {
 	case errors.Is(err, order.ErrInvalidStatusTransition):
 		writeError(w, http.StatusConflict, "status transition is not allowed", "INVALID_STATUS_TRANSITION")
 	default:
-		h.logger.Error("order service failed", "error", err)
-		writeError(w, http.StatusInternalServerError, "internal server error", "INTERNAL_ERROR")
+		writeRPCError(w, err)
 	}
 }

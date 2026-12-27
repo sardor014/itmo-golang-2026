@@ -1,0 +1,89 @@
+x-service: &service
+  build: .
+  stop_grace_period: 35s
+  healthcheck:
+    test: ["CMD", "/app/api", "health"]
+    interval: 5s
+    timeout: 3s
+    retries: 12
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: orders
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:15432:5432"
+    volumes:
+      - orders_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orders -d orders"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  orders:
+    <<: *service
+    environment:
+      SERVICE: orders
+      GRPC_ADDR: ":50051"
+      DATABASE_URL: &dsn postgres://orders:${POSTGRES_PASSWORD}@db:5432/orders?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy
+
+  catalog:
+    <<: *service
+    environment:
+      SERVICE: catalog
+      GRPC_ADDR: ":50051"
+
+  cart:
+    <<: *service
+    environment:
+      SERVICE: cart
+      GRPC_ADDR: ":50051"
+      DATABASE_URL: *dsn
+      ORDERS_ADDR: orders:50051
+      CATALOG_ADDR: catalog:50051
+    depends_on:
+      orders:
+        condition: service_healthy
+      catalog:
+        condition: service_healthy
+
+  api:
+    <<: *service
+    environment:
+      JWT_SECRET: ${JWT_SECRET:-}
+      DEMO_USERS: ${DEMO_USERS:-}
+      ORDERS_ADDR: orders:50051
+      CATALOG_ADDR: catalog:50051
+      CART_ADDR: cart:50051
+    depends_on:
+      cart:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18080:8080"
+
+  test-db:
+    image: postgres:16-alpine
+    profiles: ["test"]
+    environment:
+      POSTGRES_DB: orders_test
+      POSTGRES_USER: orders
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:15433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orders -d orders_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  orders_data:

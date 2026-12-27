@@ -5,14 +5,12 @@ import (
 	"math"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"example.com/order-service/internal/order"
 )
 
 type OrderService struct {
-	mu         sync.Mutex
 	repository order.Repository
 }
 
@@ -37,8 +35,9 @@ func (s *OrderService) Create(ctx context.Context, input order.CreateOrderInput)
 		total += item.Price * int64(item.Quantity)
 	}
 
-	now := time.Now()
+	now := time.Now().UTC().Truncate(time.Microsecond)
 	value := order.Order{
+		CheckoutID: input.CheckoutID,
 		Items:      input.Items,
 		TotalPrice: total,
 		Status:     order.StatusNew,
@@ -73,9 +72,6 @@ func (s *OrderService) UpdateStatus(ctx context.Context, id int64, status order.
 		return order.Order{}, order.ErrInvalidStatus
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
 	value, err := s.repository.GetByID(ctx, id)
 	if err != nil {
 		return order.Order{}, err
@@ -84,10 +80,11 @@ func (s *OrderService) UpdateStatus(ctx context.Context, id int64, status order.
 		return order.Order{}, order.ErrInvalidStatusTransition
 	}
 
+	previous := value.Status
 	value.Status = status
-	value.History = append(value.History, order.StatusChange{Status: status, ChangedAt: time.Now()})
+	value.History = append(value.History, order.StatusChange{Status: status, ChangedAt: time.Now().UTC().Truncate(time.Microsecond)})
 
-	return s.repository.Update(ctx, value)
+	return s.repository.Update(ctx, value, previous)
 }
 
 func (s *OrderService) History(ctx context.Context, id int64) ([]order.StatusChange, error) {

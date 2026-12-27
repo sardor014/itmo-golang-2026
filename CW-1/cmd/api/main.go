@@ -1,39 +1,104 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"runtime"
+	"syscall"
+	"time"
 
 	"example.com/order-service/internal/handler"
-	"example.com/order-service/internal/repository/memory"
-	"example.com/order-service/internal/service"
+	"example.com/order-service/internal/pb"
+	"example.com/order-service/internal/shop"
 )
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	repository := memory.NewOrderRepository()
-	orderService := service.NewOrderService(repository)
-	router := handler.NewRouter(orderService, logger)
-
-	address := envOrDefault("HTTP_ADDR", ":8080")
-	listener, err := net.Listen("tcp", address)
+	slog.SetDefault(logger)
+	if len(os.Args) == 2 && os.Args[1] == "health" {
+		if !healthy() {
+			os.Exit(1)
+		}
+		return
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err := run(ctx, logger)
+	stop()
 	if err != nil {
-		logger.Error("failed to start HTTP server", "error", err)
+		logger.Error("server failed", "error", err)
 		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, logger *slog.Logger) error {
+	role := envOrDefault("SERVICE", "api")
+	if role != "api" {
+		return runRPC(ctx, role, logger)
+	}
+
+	auth, err := handler.NewAuth(os.Getenv("JWT_SECRET"), os.Getenv("DEMO_USERS"))
+	if err != nil {
+		return err
+	}
+	orders, err := connect("ORDERS_ADDR", "127.0.0.1:50051")
+	if err != nil {
+		return err
+	}
+	defer orders.Close()
+	catalog, err := connect("CATALOG_ADDR", "127.0.0.1:50052")
+	if err != nil {
+		return err
+	}
+	defer catalog.Close()
+	cart, err := connect("CART_ADDR", "127.0.0.1:50053")
+	if err != nil {
+		return err
+	}
+	defer cart.Close()
+	gateway := handler.Gateway{Auth: auth, Catalog: pb.NewCatalogClient(catalog), Cart: pb.NewCartClient(cart)}
+	orderService := shop.OrderClient{Client: pb.NewOrdersClient(orders)}
+	server := &http.Server{
+		Handler:           gateway.Router(orderService, logger),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	listener, err := net.Listen("tcp", envOrDefault("HTTP_ADDR", ":8080"))
+	if err != nil {
+		return err
 	}
 
 	logger.Info("HTTP server started", "address", listener.Addr().String())
-	go openDocs(listener.Addr().String(), logger)
-
-	server := &http.Server{Handler: router}
-	if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
-		logger.Error("HTTP server stopped", slog.String("error", err.Error()))
-		os.Exit(1)
+	done := make(chan error, 1)
+	go func() {
+		done <- server.Serve(listener)
+	}()
+	if os.Getenv("OPEN_BROWSER") != "false" {
+		go openDocs(listener.Addr().String(), logger)
 	}
+
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		logger.Info("stopping HTTP server")
+	}
+
+	shutdown, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := server.Shutdown(shutdown); err != nil {
+		server.Close()
+		return err
+	}
+	logger.Info("HTTP server stopped")
+	return nil
 }
 
 func openDocs(address string, logger *slog.Logger) {

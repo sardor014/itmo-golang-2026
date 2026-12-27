@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Сервис заказов
   version: 1.0.0
-  description: Создание заказов, изменение статусов и просмотр истории. Данные хранятся в памяти до остановки сервера.
+  description: Каталог, корзина и заказы. Для работы с заказами и корзиной получите токен через /api/v1/auth/login и введите access_token в Authorize.
 paths:
   /health:
     get:
@@ -18,8 +18,131 @@ paths:
                 properties:
                   status: {type: string, example: ok}
         '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/auth/login:
+    post:
+      summary: Получить JWT на один час
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Login'}
+      responses:
+        '200':
+          description: Получить JWT на один час
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Token'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/products:
+    get:
+      summary: Список товаров
+      responses:
+        '200':
+          description: Список товаров
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Products'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
+  /api/v1/products/{id}:
+    get:
+      summary: Получить товар
+      parameters:
+        - name: id
+          in: path
+          description: ID товара
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: Получить товар
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Product'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
+  /api/v1/cart:
+    get:
+      summary: Моя корзина
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Моя корзина
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Cart'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
+  /api/v1/cart/items:
+    post:
+      summary: Добавить товар или увеличить количество
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CartItem'}
+      responses:
+        '200':
+          description: Добавить товар или увеличить количество
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Cart'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
+  /api/v1/cart/items/{id}:
+    delete:
+      summary: Удалить товар из корзины целиком
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: id
+          in: path
+          description: ID товара
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: Удалить товар из корзины целиком
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Cart'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
+  /api/v1/cart/checkout:
+    post:
+      summary: Создать заказ и очистить корзину
+      security: [{bearerAuth: []}]
+      responses:
+        '201':
+          description: Создать заказ и очистить корзину
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '409': {$ref: '#/components/responses/Empty'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
   /api/v1/orders:
     post:
+      security: [{bearerAuth: []}]
       summary: Создать заказ
       requestBody:
         required: true
@@ -33,8 +156,12 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Order'}
         '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
         '500': {$ref: '#/components/responses/InternalError'}
     get:
+      security: [{bearerAuth: []}]
       summary: Получить заказы в порядке создания
       responses:
         '200':
@@ -44,9 +171,13 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/Order'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
         '500': {$ref: '#/components/responses/InternalError'}
   /api/v1/orders/{id}:
     get:
+      security: [{bearerAuth: []}]
       summary: Получить заказ
       parameters:
         - $ref: '#/components/parameters/ID'
@@ -54,9 +185,13 @@ paths:
         '200': {$ref: '#/components/responses/Order'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
         '500': {$ref: '#/components/responses/InternalError'}
   /api/v1/orders/{id}/status:
     patch:
+      security: [{bearerAuth: []}]
       summary: Изменить статус
       description: Из new можно перейти в processing или cancelled, из processing в completed или cancelled.
       parameters:
@@ -81,9 +216,13 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
               example: {error: status transition is not allowed, code: INVALID_STATUS_TRANSITION}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
         '500': {$ref: '#/components/responses/InternalError'}
   /api/v1/orders/{id}/history:
     get:
+      security: [{bearerAuth: []}]
       summary: Получить историю от создания до текущего статуса
       parameters:
         - $ref: '#/components/parameters/ID'
@@ -97,8 +236,16 @@ paths:
                 items: {$ref: '#/components/schemas/StatusChange'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504': {$ref: '#/components/responses/Timeout'}
         '500': {$ref: '#/components/responses/InternalError'}
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   parameters:
     ID:
       name: id
@@ -107,6 +254,41 @@ components:
       description: Номер заказа
       schema: {type: integer, format: int64, minimum: 1, example: 1}
   schemas:
+    Login:
+      type: object
+      required: [username, password]
+      properties:
+        username: {type: string, example: alice}
+        password: {type: string, format: password}
+    Token:
+      type: object
+      required: [access_token, token_type]
+      properties:
+        access_token: {type: string}
+        token_type: {type: string, example: Bearer}
+    Product:
+      type: object
+      required: [id, name, price]
+      properties:
+        id: {type: integer, format: int64, example: 1}
+        name: {type: string, example: Keyboard}
+        price: {type: integer, format: int64, example: 150000, description: Цена в копейках}
+    Products:
+      type: array
+      items: {$ref: '#/components/schemas/Product'}
+    CartItem:
+      type: object
+      required: [product_id, quantity]
+      properties:
+        product_id: {type: integer, format: int64, minimum: 1, example: 1}
+        quantity: {type: integer, minimum: 1, maximum: 1000000, example: 2}
+    Cart:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/CartItem'}
     Item:
       type: object
       required: [name, quantity, price]
@@ -158,7 +340,7 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Order'}
     BadRequest:
-      description: Ошибка в JSON, идентификаторе, позициях или статусе заказа
+      description: Некорректные данные запроса
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
@@ -174,3 +356,28 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
           example: {error: internal server error, code: INTERNAL_ERROR}
+    Unauthorized:
+      description: Неверные учётные данные или отсутствует действительный токен
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Unavailable:
+      description: Сервис недоступен
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Timeout:
+      description: Превышено время ожидания
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Missing:
+      description: Товар или позиция корзины не найдены
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Empty:
+      description: Корзина пуста
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"time"
@@ -16,7 +17,9 @@ func requestLoggingMiddleware(logger *slog.Logger) func(http.Handler) http.Handl
 			w.Header().Set("X-Request-ID", id)
 			rw := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 
-			next.ServeHTTP(rw, r)
+			ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+			defer cancel()
+			next.ServeHTTP(rw, r.WithContext(ctx))
 
 			logger.Info("http request",
 				slog.String("method", r.Method),
